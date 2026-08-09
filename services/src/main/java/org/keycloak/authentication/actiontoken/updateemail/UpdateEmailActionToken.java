@@ -42,8 +42,14 @@ public class UpdateEmailActionToken extends DefaultActionToken {
 		this(userId, absoluteExpirationInSecs, oldEmail, newEmail, clientId, logoutSessions, null);
 	}
 
-	public UpdateEmailActionToken(String userId, int absoluteExpirationInSecs, String oldEmail, String newEmail, String clientId, Boolean logoutSessions, String redirectUri){
-		super(userId, TOKEN_TYPE, absoluteExpirationInSecs, null);
+	public UpdateEmailActionToken(String userId, int absoluteExpirationInSecs, String oldEmail, String newEmail, String clientId,
+			Boolean logoutSessions, String redirectUri){
+		this(userId, absoluteExpirationInSecs, oldEmail, newEmail, clientId, logoutSessions, redirectUri, null);
+	}
+
+	public UpdateEmailActionToken(String userId, int absoluteExpirationInSecs, String oldEmail, String newEmail, String clientId,
+			Boolean logoutSessions, String redirectUri, String compoundAuthenticationSessionId){
+		super(userId, TOKEN_TYPE, absoluteExpirationInSecs, null, compoundAuthenticationSessionId);
 		this.oldEmail = oldEmail;
 		this.newEmail = newEmail;
 		this.issuedFor = clientId;
@@ -86,4 +92,5 @@ public class UpdateEmailActionToken extends DefaultActionToken {
     public void setRedirectUri(String redirectUri) {
         this.redirectUri = redirectUri;
     }
+
 }

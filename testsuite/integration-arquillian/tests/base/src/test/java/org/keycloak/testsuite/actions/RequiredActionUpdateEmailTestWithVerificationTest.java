@@ -43,6 +43,7 @@ import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.representations.idm.UserSessionRepresentation;
 import org.keycloak.testframework.events.EventAssertion;
 import org.keycloak.testframework.realm.UserBuilder;
+import org.keycloak.testsuite.KeycloakServer;
 import org.keycloak.testsuite.admin.AdminApiUtil;
 import org.keycloak.testsuite.broker.util.SimpleHttpDefault;
 import org.keycloak.testsuite.pages.ErrorPage;
@@ -57,6 +58,7 @@ import org.keycloak.testsuite.util.oauth.OAuthClient;
 import org.apache.http.impl.client.CloseableHttpClient;
 import org.apache.http.impl.client.HttpClientBuilder;
 import org.jboss.arquillian.graphene.page.Page;
+import org.junit.AfterClass;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.jupiter.api.Assertions;
@@ -90,6 +92,12 @@ public class RequiredActionUpdateEmailTestWithVerificationTest extends AbstractR
 
     @Page
     private VerifyEmailPage verifyEmailPage;
+
+    @AfterClass
+    public static void clearEmbeddedServerDirectories() {
+        System.clearProperty(KeycloakServer.JBOSS_SERVER_DATA_DIR);
+        System.clearProperty("kc.io.tmpdir");
+    }
 
 	protected void prepareUser(UserRepresentation user){
 		user.setEmailVerified(true);
@@ -141,11 +149,10 @@ public class RequiredActionUpdateEmailTestWithVerificationTest extends AbstractR
 
 		infoPage.assertCurrent();
 		assertEquals("The account email has been successfully updated to new@localhost.", infoPage.getInfo());
-		infoPage.clickBackToApplicationLink();
+		infoPage.clickToContinue();
 		WaitUtils.waitForPageToLoad();
-		// "Back to Application" uses client baseUrl instead of redirect URI
 		String expectedUrl = getAuthServerContextRoot() + "/auth/realms/test/app/auth";
-		assertEquals(expectedUrl, driver.getCurrentUrl());
+		assertCurrentUrlStartsWith(expectedUrl);
 
         if (newEmailAsUsername) {
             user = ActionUtil.findUserWithAdminClient(adminClient, newEmail);
@@ -177,7 +184,7 @@ public class RequiredActionUpdateEmailTestWithVerificationTest extends AbstractR
 		if (logoutOtherSessions) {
 			EventAssertion.expectLogoutSuccess(events.poll())
                     .sessionId(event1.getSessionId())
-					.details(Details.REDIRECT_URI,  getAuthServerContextRoot() + "/auth/realms/test/account/")
+					.details(Details.REDIRECT_URI, getAuthServerContextRoot() + "/auth/realms/test/app/auth")
 					.details(Details.LOGOUT_TRIGGERED_BY_ACTION_TOKEN, UpdateEmailActionToken.TOKEN_TYPE);
 		}
 
@@ -187,10 +194,11 @@ public class RequiredActionUpdateEmailTestWithVerificationTest extends AbstractR
 
 		List<UserSessionRepresentation> sessions = testUser.getUserSessions();
 		if (logoutOtherSessions) {
-			assertEquals(0, sessions.size());
-		} else {
 			assertEquals(1, sessions.size());
-			assertEquals(event1.getSessionId(), sessions.iterator().next().getId());
+			assertFalse(sessions.stream().anyMatch(session -> event1.getSessionId().equals(session.getId())));
+		} else {
+			assertEquals(2, sessions.size());
+			assertTrue(sessions.stream().anyMatch(session -> event1.getSessionId().equals(session.getId())));
 		}
 
 		UserRepresentation user = ActionUtil.findUserWithAdminClient(adminClient, "test-user@localhost");
@@ -260,6 +268,9 @@ public class RequiredActionUpdateEmailTestWithVerificationTest extends AbstractR
 
         driver.navigate().to(confirmationLink);
         infoPage.assertCurrent();
+        infoPage.clickToContinue();
+        WaitUtils.waitForPageToLoad();
+        assertCurrentUrlStartsWith(oauth.getRedirectUri());
     }
 
     @Test
@@ -285,6 +296,9 @@ public class RequiredActionUpdateEmailTestWithVerificationTest extends AbstractR
             String confirmationLink = fetchEmailConfirmationLink("new@localhost");
             driver.navigate().to(confirmationLink);
             infoPage.assertCurrent();
+            infoPage.clickToContinue();
+            WaitUtils.waitForPageToLoad();
+            assertCurrentUrlStartsWith(oauth.getRedirectUri());
         } finally {
             realm.setVerifyEmail(true);
             managedRealm.admin().update(realm);
@@ -321,6 +335,9 @@ public class RequiredActionUpdateEmailTestWithVerificationTest extends AbstractR
             String confirmationLink = fetchEmailConfirmationLink("new-email@localhost");
             driver.navigate().to(confirmationLink);
             infoPage.assertCurrent();
+            infoPage.clickToContinue();
+            WaitUtils.waitForPageToLoad();
+            assertCurrentUrlStartsWith(oauth.getRedirectUri());
 
             user = managedRealm.admin().users().search("test-user@localhost").get(0);
             assertEquals("new-email@localhost", user.getEmail());
@@ -370,6 +387,9 @@ public class RequiredActionUpdateEmailTestWithVerificationTest extends AbstractR
             confirmationLink = fetchEmailConfirmationLink("new-email@localhost", mail.getLastReceivedMessage());
             driver.navigate().to(confirmationLink);
             infoPage.assertCurrent();
+            infoPage.clickToContinue();
+            WaitUtils.waitForPageToLoad();
+            assertCurrentUrlStartsWith(oauth.getRedirectUri());
 
             user = managedRealm.admin().users().search("test-user@localhost").get(0);
             assertEquals("new-email@localhost", user.getEmail());
@@ -484,6 +504,12 @@ public class RequiredActionUpdateEmailTestWithVerificationTest extends AbstractR
         assertEquals(emailRecipient, recipients[0].toString());
 
         return MailUtils.getPasswordResetEmailLink(message).trim();
+    }
+
+    private void assertCurrentUrlStartsWith(String expectedUrl) {
+        String currentUrl = driver.getCurrentUrl();
+        assertTrue(currentUrl.startsWith(expectedUrl),
+                "Expected current URL to start with " + expectedUrl + " but was " + currentUrl);
     }
 
     @Test
@@ -636,8 +662,9 @@ public class RequiredActionUpdateEmailTestWithVerificationTest extends AbstractR
         // confirm the email and authenticate to the app
         driver.navigate().to(confirmationLink);
         infoPage.assertCurrent();
-        infoPage.clickBackToApplicationLink();
-        Assertions.assertEquals(oauth.getRedirectUri(), driver.getCurrentUrl());
+        infoPage.clickToContinue();
+        WaitUtils.waitForPageToLoad();
+        assertCurrentUrlStartsWith(oauth.getRedirectUri());
     }
 
     @Test

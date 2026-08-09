@@ -23,7 +23,9 @@ import java.util.Objects;
 import jakarta.ws.rs.core.Response;
 
 import org.keycloak.TokenVerifier;
+import org.keycloak.authentication.AuthenticationProcessor;
 import org.keycloak.authentication.AuthenticatorUtil;
+import org.keycloak.authentication.RequiredActionContext;
 import org.keycloak.authentication.actiontoken.AbstractActionTokenHandler;
 import org.keycloak.authentication.actiontoken.ActionTokenContext;
 import org.keycloak.authentication.actiontoken.TokenUtils;
@@ -31,9 +33,12 @@ import org.keycloak.authentication.requiredactions.UpdateEmail;
 import org.keycloak.events.Errors;
 import org.keycloak.events.EventType;
 import org.keycloak.forms.login.LoginFormsProvider;
+import org.keycloak.models.Constants;
 import org.keycloak.models.KeycloakSession;
 import org.keycloak.models.UserModel;
 import org.keycloak.models.utils.FormMessage;
+import org.keycloak.services.managers.AuthenticationManager;
+import org.keycloak.services.managers.AuthenticationSessionManager;
 import org.keycloak.services.messages.Messages;
 import org.keycloak.services.validation.Validation;
 import org.keycloak.sessions.AuthenticationSessionModel;
@@ -96,9 +101,37 @@ public class UpdateEmailActionTokenHandler extends AbstractActionTokenHandler<Up
         user.removeRequiredAction(UserModel.RequiredAction.VERIFY_EMAIL);
         tokenContext.getAuthenticationSession().removeRequiredAction(UserModel.RequiredAction.VERIFY_EMAIL);
 
+        if (tokenContext.isAuthenticationSessionFresh()) {
+            new AuthenticationSessionManager(session).removeAuthenticationSession(tokenContext.getRealm(), authenticationSession, true);
+
+            return forms.setAttribute("messageHeader", forms.getMessage("emailUpdatedTitle"))
+                    .setSuccess("emailUpdated", newEmail)
+                    .createInfoPage();
+        }
+
+        if (isCurrentActionTriggeredFromAIA(authenticationSession)) {
+            authenticationSession.setAuthNote(AuthenticationProcessor.LAST_PROCESSED_EXECUTION, UserModel.RequiredAction.UPDATE_EMAIL.name());
+            authenticationSession.removeAuthNote(AuthenticationProcessor.CURRENT_AUTHENTICATION_EXECUTION);
+            AuthenticationManager.setKcActionStatus(UserModel.RequiredAction.UPDATE_EMAIL.name(),
+                    RequiredActionContext.KcActionStatus.SUCCESS, authenticationSession);
+        }
+
+        tokenContext.setEvent(tokenContext.getEvent().clone().event(EventType.LOGIN));
+
+        String nextAction = AuthenticationManager.nextRequiredAction(session, authenticationSession, tokenContext.getRequest(),
+                tokenContext.getEvent());
+        Response response =
+                AuthenticationManager.redirectToRequiredActions(session, tokenContext.getRealm(), authenticationSession,
+                        tokenContext.getUriInfo(), nextAction);
+
         return forms.setAttribute("messageHeader", forms.getMessage("emailUpdatedTitle"))
                 .setSuccess("emailUpdated", newEmail)
+                .setAttribute(Constants.TEMPLATE_ATTR_ACTION_URI, response.getLocation().toString())
                 .createInfoPage();
+    }
+
+    private boolean isCurrentActionTriggeredFromAIA(AuthenticationSessionModel authenticationSession) {
+        return Objects.equals(authenticationSession.getClientNote(Constants.KC_ACTION), UserModel.RequiredAction.UPDATE_EMAIL.name());
     }
 
     @Override

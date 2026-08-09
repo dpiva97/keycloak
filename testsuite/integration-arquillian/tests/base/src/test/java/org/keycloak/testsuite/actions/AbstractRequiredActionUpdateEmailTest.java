@@ -47,7 +47,7 @@ import org.openqa.selenium.WebDriver;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
-@EnableFeature(Profile.Feature.UPDATE_EMAIL)
+@EnableFeature(value = Profile.Feature.UPDATE_EMAIL, skipRestart = true)
 public abstract class AbstractRequiredActionUpdateEmailTest extends AbstractTestRealmKeycloakTest {
 
 	@Rule

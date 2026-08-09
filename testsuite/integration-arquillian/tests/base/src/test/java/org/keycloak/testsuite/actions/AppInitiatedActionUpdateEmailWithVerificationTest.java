@@ -35,6 +35,7 @@ import org.keycloak.representations.idm.RealmRepresentation;
 import org.keycloak.representations.idm.UserRepresentation;
 import org.keycloak.testframework.events.EventAssertion;
 import org.keycloak.testsuite.admin.AdminApiUtil;
+import org.keycloak.testsuite.KeycloakServer;
 import org.keycloak.testsuite.arquillian.annotation.IgnoreBrowserDriver;
 import org.keycloak.testsuite.pages.ErrorPage;
 import org.keycloak.testsuite.pages.InfoPage;
@@ -44,11 +45,10 @@ import org.keycloak.testsuite.util.WaitUtils;
 
 import org.hamcrest.Matchers;
 import org.jboss.arquillian.graphene.page.Page;
+import org.junit.AfterClass;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.jupiter.api.Assertions;
-import org.openqa.selenium.By;
-import org.openqa.selenium.WebElement;
 import org.openqa.selenium.chrome.ChromeDriver;
 import org.openqa.selenium.firefox.FirefoxDriver;
 
@@ -68,6 +68,12 @@ public class AppInitiatedActionUpdateEmailWithVerificationTest extends AbstractA
 
 	@Page
 	protected ErrorPage errorPage;
+
+	@AfterClass
+	public static void clearEmbeddedServerDirectories() {
+		System.clearProperty(KeycloakServer.JBOSS_SERVER_DATA_DIR);
+		System.clearProperty("kc.io.tmpdir");
+	}
 
 	@Override
 	public void configureTestRealm(RealmRepresentation testRealm) {
@@ -95,6 +101,9 @@ public class AppInitiatedActionUpdateEmailWithVerificationTest extends AbstractA
 
 		infoPage.assertCurrent();
 		assertEquals(String.format("The account email has been successfully updated to %s.", newEmail), infoPage.getInfo());
+		infoPage.clickToContinue();
+		WaitUtils.waitForPageToLoad();
+		assertKcActionStatus(SUCCESS);
 	}
 
 	@Test
@@ -185,9 +194,11 @@ public class AppInitiatedActionUpdateEmailWithVerificationTest extends AbstractA
 
 		infoPage.assertCurrent();
 		assertEquals(String.format("The account email has been successfully updated to %s.", "new@localhost"), infoPage.getInfo());
+		infoPage.clickToContinue();
+		WaitUtils.waitForPageToLoad();
+		assertKcActionStatus(SUCCESS);
 		//Issue #15136
-		final WebElement backToApplicationLink = driver.findElement(By.linkText("« Back to Application"));
-		assertThat(backToApplicationLink.getDomAttribute("href"), Matchers.containsString("/auth/realms/master/app/auth"));
+		assertThat(driver.getCurrentUrl(), Matchers.containsString("/auth/realms/master/app/auth"));
 
 		EventAssertion.assertSuccess(events.poll()).type(EventType.UPDATE_EMAIL)
 				.details(Details.PREVIOUS_EMAIL, "test-user@localhost")
